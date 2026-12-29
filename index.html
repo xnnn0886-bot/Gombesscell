@@ -27,6 +27,8 @@ dialog{border:0;border-radius:20px;width:94%;max-width:440px}
 input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #ddd;border-radius:12px}
 h3.judul{margin:20px 14px 0}
 .row{display:flex;gap:8px;margin-top:12px}.row button{flex:1}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:9px 4px;border-bottom:1px solid #eee;text-align:right}
+td:first-child,th:first-child{text-align:left}
 </style></head><body>
 
 <div id="loginPage"><div style="width:100%;max-width:340px">
@@ -48,6 +50,18 @@ h3.judul{margin:20px 14px 0}
 <div class="tabs" id="tabs"></div>
 <div id="list"></div>
 
+<h3 class="judul">📒 Rekap Harian</h3>
+<div class="item">
+<label>Tanggal</label>
+<input id="tglRekap" type="date" onchange="renderRekap()">
+<div class="row" style="margin:0">
+<button class="btn2" onclick="tglRekap.value=hariIni();renderRekap()">Hari ini</button>
+<button class="btn2" onclick="salinRekap()">📋 Salin Rekap</button>
+<button class="btn2" onclick="kirimWA()">💬 Kirim WA</button>
+</div>
+<div id="isiRekap"></div>
+</div>
+
 <h3 class="judul">🧾 Penjualan Terakhir</h3>
 <div id="listJual"></div>
 </div>
@@ -67,54 +81,77 @@ h3.judul{margin:20px 14px 0}
 </dialog>
 
 <script>
-const PIN={owner:'584643',gombess:'220683'};
+const PIN='220683';
 const KAT=['Semua','Voucher','Rokok','Aksesoris','Minuman','Pakan Kucing'];
 const IKON={'Voucher':'🎟️','Rokok':'🚬','Aksesoris':'🎧','Minuman':'🥤','Pakan Kucing':'🐱'};
-let owner=false,filter='Semua',dariCloud=false;
+let filter='Semua',dariCloud=false,rekapText='';
 let stok=[],jual=[];
 const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
 const hariIni=()=>new Date().toISOString().slice(0,10);
 
-function masukPin(){let p=pinLogin.value.trim();
- if(p==PIN.owner)owner=true;
- else if(p==PIN.gombess)owner=false;
- else{alert('PIN salah');pinLogin.value='';return}
+function masukPin(){
+ if(pinLogin.value.trim()!=PIN){alert('PIN salah');pinLogin.value='';return}
  pinLogin.value='';
- btnMode.textContent=(owner?'👑 Owner':'🔒 Admin')+' · Keluar';
  loginPage.style.display='none';app.style.display='block';render();
  if(window.masuk)masuk();}
-function keluar(){owner=false;loginPage.style.display='grid';app.style.display='none'}
+function keluar(){loginPage.style.display='grid';app.style.display='none'}
 function simpanSemua(){if(!dariCloud&&window.simpanCloud)simpanCloud()}
 
 function render(){
  let omset=jual.reduce((a,x)=>a+x.qty*x.harga,0);
  let modal=jual.reduce((a,x)=>a+x.qty*(x.modal||0),0);
- untung.textContent=owner?rp(omset-modal):'Rp •••';
- ringkas.textContent=owner?'Omset '+rp(omset)+' · Modal '+rp(modal)+' · '+jual.length+' transaksi':'Gombess Cell';
+ untung.textContent=rp(omset-modal);
+ ringkas.textContent='Omset '+rp(omset)+' · Modal '+rp(modal)+' · '+jual.length+' transaksi';
  tabs.innerHTML=KAT.map(k=>`<button class="${filter==k?'on':''}" onclick="filter='${k}';render()">${IKON[k]||'📦'} ${k}</button>`).join('');
  let q=(cari.value||'').toLowerCase();
  let d=stok.filter(x=>(filter=='Semua'||x.kategori==filter)&&x.nama.toLowerCase().includes(q));
  list.innerHTML=d.length?d.map(x=>{let i=stok.indexOf(x);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
  <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
- <small>${x.kategori}${owner?' · Modal '+rp(x.modal):''}</small><br>
+ <small>${x.kategori} · Modal ${rp(x.modal)}</small><br>
  <b style="font-size:18px">${rp(x.jual)}</b>
  <div class="row">
  <button class="btn" onclick="jualBarang(${i})">Jual</button>
  <button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
- ${owner?`<button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>`:''}
+ <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>
  </div></div>`}).join('')
  :'<div class="empty">Belum ada barang di kategori ini</div>';
  listJual.innerHTML=jual.length?jual.slice(0,30).map(x=>{let i=jual.indexOf(x);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b> x${x.qty}<br>
- <small>${x.tanggal} · ${x.kategori}${owner?' · Modal '+rp(x.modal*x.qty):''}</small><br>
- <b>${rp(x.qty*x.harga)}</b>${owner?' · Untung '+rp(x.qty*(x.harga-(x.modal||0))):''}
+ <small>${x.tanggal} · ${x.kategori} · Modal ${rp(x.modal*x.qty)}</small><br>
+ <b>${rp(x.qty*x.harga)}</b> · Untung ${rp(x.qty*(x.harga-(x.modal||0)))}
  <div class="row">
  <button class="btn2" onclick="cetak(${i})">🖨 Cetak Struk</button>
- ${owner?`<button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusJual(${i})">Hapus</button>`:''}
+ <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusJual(${i})">Hapus</button>
  </div></div>`}).join('')
  :'<div class="empty">Belum ada penjualan</div>';
+ renderRekap();
  simpanSemua();}
+
+function renderRekap(){
+ if(!tglRekap.value)tglRekap.value=hariIni();
+ let d=jual.filter(x=>x.tanggal==tglRekap.value);
+ let baris=KAT.slice(1).map(k=>{let a=d.filter(x=>x.kategori==k);
+  return [k,a.reduce((t,x)=>t+x.qty,0),
+   a.reduce((t,x)=>t+x.qty*(x.modal||0),0),
+   a.reduce((t,x)=>t+x.qty*x.harga,0)]});
+ let qty=baris.reduce((t,x)=>t+x[1],0);
+ let modal=baris.reduce((t,x)=>t+x[2],0);
+ let omset=baris.reduce((t,x)=>t+x[3],0);
+ rekapText='*REKAP GOMBESS CELL*\nTanggal: '+tglRekap.value+'\n\n'
+  +baris.map(x=>IKON[x[0]]+' '+x[0]+': '+x[1]+' pcs · '+rp(x[3])+' · Untung '+rp(x[3]-x[2])).join('\n')
+  +'\n\n*TOTAL: '+qty+' pcs · '+rp(omset)+'*'
+  +'\n*UNTUNG: '+rp(omset-modal)+'*'
+  +'\nTransaksi: '+d.length;
+ isiRekap.innerHTML=`<table>
+ <tr><th>Kategori</th><th>Terjual</th><th>Omset</th><th>Untung</th></tr>
+ ${baris.map(x=>`<tr><td>${IKON[x[0]]} ${x[0]}</td><td>${x[1]} pcs</td><td>${rp(x[3])}</td><td><b>${rp(x[3]-x[2])}</b></td></tr>`).join('')}
+ <tr><td><b>Total</b></td><td><b>${qty} pcs</b></td><td><b>${rp(omset)}</b></td><td><b style="color:#16a34a">${rp(omset-modal)}</b></td></tr>
+ </table>
+ <p style="color:#666">${d.length} transaksi tanggal ${tglRekap.value}</p>
+ ${d.length?d.map(x=>`<div style="padding:8px 0;border-bottom:1px solid #eee">${IKON[x.kategori]||''} <b>${x.nama}</b> x${x.qty} · ${rp(x.qty*x.harga)} · Untung ${rp(x.qty*(x.harga-(x.modal||0)))}</div>`).join(''):'<p>Belum ada penjualan di tanggal ini</p>'}`;}
+function salinRekap(){renderRekap();navigator.clipboard.writeText(rekapText).then(()=>alert('Rekap tersalin, tinggal paste ke WA'))}
+function kirimWA(){renderRekap();window.open('https://wa.me/?text='+encodeURIComponent(rekapText))}
 
 function simpanBarang(){
  if(!bNama.value)return alert('Isi nama barang');
@@ -124,7 +161,7 @@ function simpanBarang(){
  dlg.close();render();}
 function tambahStok(i){let n=prompt('Tambah stok '+stok[i].nama+' berapa?');
  if(n){stok[i].jumlah+=+n;render()}}
-function hapusBarang(i){if(owner&&confirm('Hapus barang ini?')){stok.splice(i,1);render()}}
+function hapusBarang(i){if(confirm('Hapus barang ini?')){stok.splice(i,1);render()}}
 function jualBarang(i){let x=stok[i];
  if(x.jumlah<=0)return alert('Stok habis');
  let q=prompt('Jual '+x.nama+' berapa pcs? (sisa '+x.jumlah+')','1');
@@ -136,7 +173,7 @@ function jualBarang(i){let x=stok[i];
  jual.unshift({kategori:x.kategori,nama:x.nama,qty:q,modal:x.modal,harga:+h,tanggal:hariIni()});
  render();
  if(confirm('Terjual '+rp(q*(+h))+'. Cetak struk?'))cetak(0);}
-function hapusJual(i){if(owner&&confirm('Hapus penjualan ini? Stok tidak kembali otomatis.')){jual.splice(i,1);render()}}
+function hapusJual(i){if(confirm('Hapus penjualan ini? Stok tidak kembali otomatis.')){jual.splice(i,1);render()}}
 function cetak(i){let x=jual[i];
  let t='GOMBESS CELL\n'
  +'--------------------------------\n'
