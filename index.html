@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gombess Cell</title>
 <style>
-*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:30px}
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:90px}
 #loginPage{display:grid;place-items:center;height:100vh;text-align:center;padding:20px}
 .gbtn{background:#16a34a;color:#fff;border:0;padding:16px;border-radius:14px;font-size:17px;font-weight:700;width:100%}
 #pinLogin{font-size:28px;text-align:center;letter-spacing:8px;padding:16px;width:100%;border:1px solid #ddd;border-radius:12px;margin-bottom:12px}
@@ -32,6 +32,9 @@ td:first-child,th:first-child{text-align:left}
 .shift{display:flex;gap:8px;margin:0 14px 14px}
 .shift button{flex:1;padding:14px;border-radius:14px;border:2px solid #ddd;background:#fff;font-size:16px;font-weight:700}
 .shift .on{background:#16a34a;color:#fff;border-color:#16a34a}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;justify-content:space-around;padding:10px 4px 16px;text-align:center;font-size:13px;border-top:1px solid #eee}
+nav div{flex:1;color:#666;cursor:pointer}
+nav .on{color:#16a34a;font-weight:800}
 </style></head><body>
 
 <div id="loginPage"><div style="width:100%;max-width:340px">
@@ -46,15 +49,24 @@ td:first-child,th:first-child{text-align:left}
 <header><div class="logo"><div class="ico">▣</div>Gombess Cell</div>
 <button id="btnMode" onclick="keluar()">Keluar</button></header>
 
+<div id="halUtama">
 <div class="card">Untung penjualan<h1 id="untung">Rp0</h1><span id="ringkas"></span></div>
-
 <div class="shift" id="pilihShift"></div>
-
-<div style="margin:0 14px"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
 <input class="cari" id="cari" placeholder="🔍 Cari barang..." oninput="render()">
 <div class="tabs" id="tabs"></div>
 <div id="list"></div>
+<h3 class="judul">🧾 Penjualan Terakhir</h3>
+<div id="listJual"></div>
+</div>
 
+<div id="halStok" style="display:none">
+<h3 class="judul">▦ Stok Barang</h3>
+<input class="cari" id="cariStok" placeholder="🔍 Cari stok..." oninput="render()">
+<div style="margin:0 14px"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
+<div id="listStok"></div>
+</div>
+
+<div id="halRekap" style="display:none">
 <h3 class="judul">📒 Rekap Harian</h3>
 <div class="item">
 <label>Tanggal</label>
@@ -66,9 +78,13 @@ td:first-child,th:first-child{text-align:left}
 </div>
 <div id="isiRekap"></div>
 </div>
+</div>
 
-<h3 class="judul">🧾 Penjualan Terakhir</h3>
-<div id="listJual"></div>
+<nav>
+<div id="navUtama" class="on" onclick="halaman('Utama')">🏠<br>Utama</div>
+<div id="navStok" onclick="halaman('Stok')">▦<br>Stok</div>
+<div id="navRekap" onclick="halaman('Rekap')">📒<br>Rekap</div>
+</nav>
 </div>
 
 <dialog id="dlg"><h3>+ Tambah Barang</h3>
@@ -98,10 +114,28 @@ const hariIni=()=>new Date().toISOString().slice(0,10);
 function masukPin(){
  if(pinLogin.value.trim()!=PIN){alert('PIN salah');pinLogin.value='';return}
  pinLogin.value='';
- loginPage.style.display='none';app.style.display='block';render();
+ loginPage.style.display='none';app.style.display='block';halaman('Utama');render();
  if(window.masuk)masuk();}
 function keluar(){loginPage.style.display='grid';app.style.display='none'}
 function simpanSemua(){if(!dariCloud&&window.simpanCloud)simpanCloud()}
+function halaman(h){
+ ['Utama','Stok','Rekap'].forEach(x=>{
+  document.getElementById('hal'+x).style.display=x==h?'block':'none';
+  document.getElementById('nav'+x).className=x==h?'on':'';});
+ window.scrollTo(0,0);render();}
+
+function kartu(x,mode){let i=stok.indexOf(x);return `
+ <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
+ <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
+ <small>${x.kategori} · Modal ${rp(x.modal)}${mode=='stok'?' · Total modal '+rp(x.modal*x.jumlah):''}</small><br>
+ <b style="font-size:18px">${rp(x.jual)}</b>
+ <div class="row">
+ ${mode=='utama'
+  ?`<button class="btn" onclick="jualBarang(${i})">Jual</button>`
+  :`<button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
+    <button class="btn2" onclick="ubahHarga(${i})">Ubah Harga</button>
+    <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>`}
+ </div></div>`}
 
 function render(){
  let omset=jual.reduce((a,x)=>a+x.qty*x.harga,0);
@@ -112,17 +146,13 @@ function render(){
  tabs.innerHTML=KAT.map(k=>`<button class="${filter==k?'on':''}" onclick="filter='${k}';render()">${IKON[k]||'📦'} ${k}</button>`).join('');
  let q=(cari.value||'').toLowerCase();
  let d=stok.filter(x=>(filter=='Semua'||x.kategori==filter)&&x.nama.toLowerCase().includes(q));
- list.innerHTML=d.length?d.map(x=>{let i=stok.indexOf(x);return `
- <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
- <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
- <small>${x.kategori} · Modal ${rp(x.modal)}</small><br>
- <b style="font-size:18px">${rp(x.jual)}</b>
- <div class="row">
- <button class="btn" onclick="jualBarang(${i})">Jual</button>
- <button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
- <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>
- </div></div>`}).join('')
- :'<div class="empty">Belum ada barang di kategori ini</div>';
+ list.innerHTML=d.length?d.map(x=>kartu(x,'utama')).join('')
+ :'<div class="empty">Belum ada barang di kategori ini, tambah di menu Stok</div>';
+ let qs=(cariStok.value||'').toLowerCase();
+ listStok.innerHTML=KAT.slice(1).map(k=>{
+  let a=stok.filter(x=>x.kategori==k&&x.nama.toLowerCase().includes(qs));
+  return '<h3 class="judul">'+IKON[k]+' '+k+'</h3>'
+   +(a.length?a.map(x=>kartu(x,'stok')).join(''):'<div class="empty">Kosong</div>')}).join('');
  listJual.innerHTML=jual.length?jual.slice(0,30).map(x=>{let i=jual.indexOf(x);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b> x${x.qty}
  <span class="badge">Shift ${x.shift||1}</span><br>
@@ -180,6 +210,11 @@ function simpanBarang(){
  dlg.close();render();}
 function tambahStok(i){let n=prompt('Tambah stok '+stok[i].nama+' berapa?');
  if(n){stok[i].jumlah+=+n;render()}}
+function ubahHarga(i){let m=prompt('Harga modal '+stok[i].nama,stok[i].modal);
+ if(m===null)return;
+ let j=prompt('Harga jual '+stok[i].nama,stok[i].jual);
+ if(j===null)return;
+ stok[i].modal=+m;stok[i].jual=+j;render();}
 function hapusBarang(i){if(confirm('Hapus barang ini?')){stok.splice(i,1);render()}}
 function jualBarang(i){let x=stok[i];
  if(x.jumlah<=0)return alert('Stok habis');
