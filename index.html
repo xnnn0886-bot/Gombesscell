@@ -5,7 +5,6 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16a34a">
 <link rel="icon" href="icon.svg">
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 *{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:170px}
 #loginPage{display:grid;place-items:center;height:100vh;text-align:center;padding:20px}
@@ -44,7 +43,7 @@ nav .on{color:#16a34a;font-weight:800}
 .kecil .row{margin-top:8px}.kecil .row button{padding:8px 2px;font-size:12px;border-radius:10px}
 #barKeranjang{position:fixed;left:14px;right:14px;bottom:82px;background:#14532d;color:#fff;border-radius:16px;padding:16px;display:none;justify-content:space-between;align-items:center;font-weight:800;font-size:17px;z-index:6;box-shadow:0 8px 24px #0003;cursor:pointer}
 .qbtn{width:38px;height:38px;border-radius:10px;border:2px solid #16a34a;background:#fff;color:#16a34a;font-size:18px;font-weight:800}
-#reader{width:100%;border-radius:14px;overflow:hidden}
+#videoScan{width:100%;border-radius:14px;background:#000;aspect-ratio:4/3;object-fit:cover}
 </style></head><body>
 
 <div id="loginPage"><div style="width:100%;max-width:340px">
@@ -75,6 +74,7 @@ nav .on{color:#16a34a;font-weight:800}
 <input class="cari" id="cariStok" placeholder="🔍 Cari stok..." oninput="render()">
 <div class="tabs" id="tabsStok"></div>
 <div style="margin:12px 14px 0"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
+<div style="margin:10px 14px 0"><button class="btn2" style="width:100%" onclick="mulaiScan('restok')">📷 Scan Tambah Stok</button></div>
 <div id="listStok"></div>
 </div>
 
@@ -102,8 +102,8 @@ nav .on{color:#16a34a;font-weight:800}
 </div>
 
 <dialog id="dlgScan"><h3>📷 Scan Barcode</h3>
-<div id="reader"></div>
-<p id="statusScan" style="text-align:center;font-weight:700">Arahkan kamera ke barcode</p>
+<video id="videoScan" autoplay playsinline muted></video>
+<p id="statusScan" style="text-align:center;font-weight:700">Membuka kamera...</p>
 <button class="btn" style="width:100%" onclick="tutupScan()">Selesai</button>
 </dialog>
 
@@ -141,7 +141,7 @@ const IKON={'Voucher':'🎟️','Rokok':'🚬','Aksesoris':'🎧','Minuman':'�
 let filter='Semua',filterStok='Semua',dariCloud=false,rekapText='';
 let shiftAktif=new Date().getHours()<15?1:2;
 let stok=[],jual=[],keranjang=[];
-let scanner=null,modeScan='jual',scanUntuk=-1,terakhirScan='',waktuScan=0;
+let streamScan=null,scanJalan=false,modeScan='jual',scanUntuk=-1,terakhirScan='',waktuScan=0;
 const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
 const hariIni=()=>new Date().toISOString().slice(0,10);
 function masukPin(){
@@ -250,17 +250,28 @@ function cetakGabungan(isi,total,u){
  +(u?'BAYAR   : '+rp(u)+'\nKEMBALI : '+rp(u-total)+'\n':'')
  +'\nTerima kasih\n\n\n';
  location.href='rawbt:base64,'+btoa(unescape(encodeURIComponent(t)));}
-function mulaiScan(mode,i){
+async function mulaiScan(mode,i){
  modeScan=mode;scanUntuk=(i===undefined?-1:i);
- statusScan.textContent='Arahkan kamera ke barcode';
- dlgScan.showModal();
- scanner=new Html5Qrcode('reader');
- scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},
-  hasilScan,function(){})
- .catch(function(e){statusScan.textContent='Kamera tidak bisa dibuka, izinkan kamera di Chrome ya'});}
+ statusScan.textContent='Membuka kamera...';
+ if(!dlgScan.open)dlgScan.showModal();
+ if(!('BarcodeDetector' in window)){
+  statusScan.textContent='❌ Chrome di HP ini belum mendukung scan barcode. Update Chrome di Play Store dulu ya.';
+  return;}
+ try{
+  streamScan=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  videoScan.srcObject=streamScan;await videoScan.play();
+  statusScan.textContent='Arahkan kamera ke barcode';
+  scanJalan=true;
+  let detektor=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code']});
+  while(scanJalan){
+   try{let hasil=await detektor.detect(videoScan);
+    if(hasil.length)hasilScan(hasil[0].rawValue);}catch(e){}
+   await new Promise(r=>setTimeout(r,250));}
+ }catch(e){
+  statusScan.textContent='❌ Kamera tidak bisa dibuka: '+e.message+'. Izinkan kamera untuk situs ini di Chrome.';}}
 function hasilScan(kode){
  let sekarang=Date.now();
- if(kode==terakhirScan&&sekarang-waktuScan<2000)return;
+ if(kode==terakhirScan&&sekarang-waktuScan<2500)return;
  terakhirScan=kode;waktuScan=sekarang;
  if(navigator.vibrate)navigator.vibrate(100);
  if(modeScan=='baru'){bBarcode.value=kode;tutupScan();return}
@@ -270,11 +281,17 @@ function hasilScan(kode){
   setTimeout(tutupScan,900);return}
  let i=stok.findIndex(x=>x.barcode==kode);
  if(i<0){statusScan.textContent='❌ Barcode '+kode+' belum terdaftar, daftarkan dulu di menu Stok';return}
+ if(modeScan=='restok'){
+  tutupScan();
+  let n=prompt('Tambah stok '+stok[i].nama+' berapa? (sekarang '+stok[i].jumlah+')');
+  if(n){stok[i].jumlah+=+n;render();alert('Stok '+stok[i].nama+' sekarang '+stok[i].jumlah)}
+  return}
  if(masukKeranjang(i,true))
   statusScan.textContent='✅ '+stok[i].nama+' masuk keranjang · Total '+rp(totalKeranjang());
  else statusScan.textContent='❌ Stok '+stok[i].nama+' habis / tidak cukup';}
 function tutupScan(){
- if(scanner){scanner.stop().catch(function(){});scanner=null}
+ scanJalan=false;
+ if(streamScan){streamScan.getTracks().forEach(t=>t.stop());streamScan=null}
  if(dlgScan.open)dlgScan.close();}
 function hitung(a){return {qty:a.reduce((t,x)=>t+x.qty,0),
  modal:a.reduce((t,x)=>t+x.qty*(x.modal||0),0),
