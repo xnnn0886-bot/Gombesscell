@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gombess Cell</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:30px}
+#loginPage{display:grid;place-items:center;height:100vh;text-align:center;padding:20px}
+.gbtn{background:#16a34a;color:#fff;border:0;padding:16px;border-radius:14px;font-size:17px;font-weight:700;width:100%}
+#pinLogin{font-size:28px;text-align:center;letter-spacing:8px;padding:16px;width:100%;border:1px solid #ddd;border-radius:12px;margin-bottom:12px}
+#app{display:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#fff}
+.logo{display:flex;gap:10px;align-items:center;font-weight:800;font-size:18px}
+.ico{background:#16a34a;color:#fff;width:38px;height:38px;border-radius:9px;display:grid;place-items:center}
+#btnMode{background:#eef1ee;border:0;padding:10px 14px;border-radius:99px;font-weight:700}
+.card{background:#16a34a;color:#fff;margin:14px;border-radius:20px;padding:20px}.card h1{margin:4px 0;font-size:32px}
+.tabs{display:flex;gap:6px;margin:0 14px;background:#eef1ee;padding:5px;border-radius:14px;overflow-x:auto}
+.tabs button{flex:1;border:0;background:transparent;padding:10px 8px;border-radius:10px;font-size:13px;white-space:nowrap}
+.tabs .on{background:#fff;font-weight:700}
+.cari{width:calc(100% - 28px);margin:14px;padding:13px;border:1px solid #ddd;border-radius:12px;background:#fff}
+.item,.empty{background:#fff;margin:12px 14px;border-radius:18px;padding:16px}
+.empty{text-align:center;color:#666}
+.btn{background:#16a34a;color:#fff;border:0;padding:13px 20px;border-radius:13px;font-size:15px;font-weight:700}
+.btn2{background:#fff;color:#16a34a;border:2px solid #16a34a;padding:11px;border-radius:13px;font-weight:700}
+.badge{background:#dcfce7;color:#166534;padding:4px 9px;border-radius:99px;font-size:12px;font-weight:700}
+.habis{background:#fee2e2;color:#991b1b}
+dialog{border:0;border-radius:20px;width:94%;max-width:440px}
+input,select{width:100%;padding:13px;margin:6px 0 12px;border:1px solid #ddd;border-radius:12px}
+h3.judul{margin:20px 14px 0}
+.row{display:flex;gap:8px;margin-top:12px}.row button{flex:1}
+</style></head><body>
+
+<div id="loginPage"><div style="width:100%;max-width:340px">
+<div class="ico" style="width:64px;height:64px;font-size:30px;margin:auto">▣</div>
+<h2>Gombess Cell</h2><p style="color:#666">Masukkan PIN kamu</p>
+<input id="pinLogin" type="password" inputmode="numeric" placeholder="••••••"
+ onkeydown="if(event.key=='Enter')masukPin()">
+<button class="gbtn" onclick="masukPin()">Masuk</button>
+</div></div>
+
+<div id="app">
+<header><div class="logo"><div class="ico">▣</div>Gombess Cell</div>
+<button id="btnMode" onclick="keluar()">Keluar</button></header>
+
+<div class="card">Untung penjualan<h1 id="untung">Rp0</h1><span id="ringkas"></span></div>
+
+<div style="margin:0 14px"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
+<input class="cari" id="cari" placeholder="🔍 Cari barang..." oninput="render()">
+<div class="tabs" id="tabs"></div>
+<div id="list"></div>
+
+<h3 class="judul">🧾 Penjualan Terakhir</h3>
+<div id="listJual"></div>
+</div>
+
+<dialog id="dlg"><h3>+ Tambah Barang</h3>
+<label>Kategori</label>
+<select id="bKategori">
+<option>Voucher</option><option>Rokok</option><option>Aksesoris</option>
+<option>Minuman</option><option>Pakan Kucing</option>
+</select>
+<input id="bNama" placeholder="Nama barang, misal: Voucher Telkomsel 10rb">
+<input id="bJumlah" type="number" placeholder="Jumlah stok">
+<input id="bModal" type="number" placeholder="Harga modal">
+<input id="bJual" type="number" placeholder="Harga jual">
+<button class="btn" style="width:100%" onclick="simpanBarang()">Simpan Barang</button>
+<button onclick="dlg.close()" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px">Batal</button>
+</dialog>
+
+<script>
+const PIN={owner:'584643',gombess:'220683'};
+const KAT=['Semua','Voucher','Rokok','Aksesoris','Minuman','Pakan Kucing'];
+const IKON={'Voucher':'🎟️','Rokok':'🚬','Aksesoris':'🎧','Minuman':'🥤','Pakan Kucing':'🐱'};
+let owner=false,filter='Semua',dariCloud=false;
+let stok=[],jual=[];
+const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
+const hariIni=()=>new Date().toISOString().slice(0,10);
+
+function masukPin(){let p=pinLogin.value.trim();
+ if(p==PIN.owner)owner=true;
+ else if(p==PIN.gombess)owner=false;
+ else{alert('PIN salah');pinLogin.value='';return}
+ pinLogin.value='';
+ btnMode.textContent=(owner?'👑 Owner':'🔒 Admin')+' · Keluar';
+ loginPage.style.display='none';app.style.display='block';render();
+ if(window.masuk)masuk();}
+function keluar(){owner=false;loginPage.style.display='grid';app.style.display='none'}
+function simpanSemua(){if(!dariCloud&&window.simpanCloud)simpanCloud()}
+
+function render(){
+ let omset=jual.reduce((a,x)=>a+x.qty*x.harga,0);
+ let modal=jual.reduce((a,x)=>a+x.qty*(x.modal||0),0);
+ untung.textContent=owner?rp(omset-modal):'Rp •••';
+ ringkas.textContent=owner?'Omset '+rp(omset)+' · Modal '+rp(modal)+' · '+jual.length+' transaksi':'Gombess Cell';
+ tabs.innerHTML=KAT.map(k=>`<button class="${filter==k?'on':''}" onclick="filter='${k}';render()">${IKON[k]||'📦'} ${k}</button>`).join('');
+ let q=(cari.value||'').toLowerCase();
+ let d=stok.filter(x=>(filter=='Semua'||x.kategori==filter)&&x.nama.toLowerCase().includes(q));
+ list.innerHTML=d.length?d.map(x=>{let i=stok.indexOf(x);return `
+ <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
+ <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
+ <small>${x.kategori}${owner?' · Modal '+rp(x.modal):''}</small><br>
+ <b style="font-size:18px">${rp(x.jual)}</b>
+ <div class="row">
+ <button class="btn" onclick="jualBarang(${i})">Jual</button>
+ <button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
+ ${owner?`<button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>`:''}
+ </div></div>`}).join('')
+ :'<div class="empty">Belum ada barang di kategori ini</div>';
+ listJual.innerHTML=jual.length?jual.slice(0,30).map(x=>{let i=jual.indexOf(x);return `
+ <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b> x${x.qty}<br>
+ <small>${x.tanggal} · ${x.kategori}${owner?' · Modal '+rp(x.modal*x.qty):''}</small><br>
+ <b>${rp(x.qty*x.harga)}</b>${owner?' · Untung '+rp(x.qty*(x.harga-(x.modal||0))):''}
+ <div class="row">
+ <button class="btn2" onclick="cetak(${i})">🖨 Cetak Struk</button>
+ ${owner?`<button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusJual(${i})">Hapus</button>`:''}
+ </div></div>`}).join('')
+ :'<div class="empty">Belum ada penjualan</div>';
+ simpanSemua();}
+
+function simpanBarang(){
+ if(!bNama.value)return alert('Isi nama barang');
+ stok.unshift({kategori:bKategori.value,nama:bNama.value,
+  jumlah:+bJumlah.value||0,modal:+bModal.value||0,jual:+bJual.value||0});
+ bNama.value=bJumlah.value=bModal.value=bJual.value='';
+ dlg.close();render();}
+function tambahStok(i){let n=prompt('Tambah stok '+stok[i].nama+' berapa?');
+ if(n){stok[i].jumlah+=+n;render()}}
+function hapusBarang(i){if(owner&&confirm('Hapus barang ini?')){stok.splice(i,1);render()}}
+function jualBarang(i){let x=stok[i];
+ if(x.jumlah<=0)return alert('Stok habis');
+ let q=prompt('Jual '+x.nama+' berapa pcs? (sisa '+x.jumlah+')','1');
+ if(!q)return; q=+q;
+ if(q>x.jumlah)return alert('Stok tidak cukup');
+ let h=prompt('Harga jual per pcs?',x.jual);
+ if(h===null)return;
+ x.jumlah-=q;
+ jual.unshift({kategori:x.kategori,nama:x.nama,qty:q,modal:x.modal,harga:+h,tanggal:hariIni()});
+ render();
+ if(confirm('Terjual '+rp(q*(+h))+'. Cetak struk?'))cetak(0);}
+function hapusJual(i){if(owner&&confirm('Hapus penjualan ini? Stok tidak kembali otomatis.')){jual.splice(i,1);render()}}
+function cetak(i){let x=jual[i];
+ let t='GOMBESS CELL\n'
+ +'--------------------------------\n'
+ +'Tanggal : '+x.tanggal+'\n'
+ +x.nama+'\n'
+ +x.qty+' x '+rp(x.harga)+' = '+rp(x.qty*x.harga)+'\n'
+ +'--------------------------------\n'
+ +'TOTAL   : '+rp(x.qty*x.harga)+'\n\n'
+ +'Terima kasih\n\n\n';
+ location.href='rawbt:base64,'+btoa(unescape(encodeURIComponent(t)));}
+
+window.ambilData=()=>JSON.parse(JSON.stringify({stok:stok,jual:jual}));
+window.setData=o=>{dariCloud=true;stok=o.stok||[];jual=o.jual||[];render();dariCloud=false};
+render();
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import {getFirestore,doc,onSnapshot,setDoc} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const firebaseConfig={apiKey:"AIzaSyDP-UVZCsj0F9Sfej6WjfQqRJSxA62HXwE",authDomain:"mitra-cell-ef972.firebaseapp.com",projectId:"mitra-cell-ef972",storageBucket:"mitra-cell-ef972.firebasestorage.app",messagingSenderId:"179214248151",appId:"1:179214248151:web:d067783126562a8e56a892"};
+const appFb=initializeApp(firebaseConfig),auth=getAuth(appFb),db=getFirestore(appFb);
+let siap=false;
+window.simpanCloud=function(){if(auth.currentUser&&siap)setDoc(doc(db,"toko","gombess_barang"),ambilData()).catch(e=>alert('Gagal sinkron: '+e.message))};
+window.masuk=async()=>{try{await signInWithEmailAndPassword(auth,"toko@mitracell.app","MitraCell2026")}catch(e){try{await createUserWithEmailAndPassword(auth,"toko@mitracell.app","MitraCell2026")}catch(y){alert(y.message)}}};
+onAuthStateChanged(auth,function(user){
+ if(user)onSnapshot(doc(db,"toko","gombess_barang"),function(s){siap=true;
+  if(s.exists())setData(s.data());else simpanCloud()},
+ function(e){alert(e.message)});
+});
+</script>
+</body></html>
