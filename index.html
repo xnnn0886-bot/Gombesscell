@@ -5,8 +5,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#16a34a">
 <link rel="icon" href="icon.svg">
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
-*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:90px}
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;background:#f6f7f6;padding-bottom:170px}
 #loginPage{display:grid;place-items:center;height:100vh;text-align:center;padding:20px}
 .gbtn{background:#16a34a;color:#fff;border:0;padding:16px;border-radius:14px;font-size:17px;font-weight:700;width:100%}
 #pinLogin{font-size:28px;text-align:center;letter-spacing:8px;padding:16px;width:100%;border:1px solid #ddd;border-radius:12px;margin-bottom:12px}
@@ -35,12 +36,15 @@ td:first-child,th:first-child{text-align:left}
 .shift{display:flex;gap:8px;margin:0 14px 14px}
 .shift button{flex:1;padding:14px;border-radius:14px;border:2px solid #ddd;background:#fff;font-size:16px;font-weight:700}
 .shift .on{background:#16a34a;color:#fff;border-color:#16a34a}
-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;justify-content:space-around;padding:10px 4px 16px;text-align:center;font-size:13px;border-top:1px solid #eee}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;justify-content:space-around;padding:10px 4px 16px;text-align:center;font-size:13px;border-top:1px solid #eee;z-index:5}
 nav div{flex:1;color:#666;cursor:pointer}
 nav .on{color:#16a34a;font-weight:800}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 14px}
 .kecil{background:#fff;border-radius:16px;padding:12px}
 .kecil .row{margin-top:8px}.kecil .row button{padding:8px 2px;font-size:12px;border-radius:10px}
+#barKeranjang{position:fixed;left:14px;right:14px;bottom:82px;background:#14532d;color:#fff;border-radius:16px;padding:16px;display:none;justify-content:space-between;align-items:center;font-weight:800;font-size:17px;z-index:6;box-shadow:0 8px 24px #0003;cursor:pointer}
+.qbtn{width:38px;height:38px;border-radius:10px;border:2px solid #16a34a;background:#fff;color:#16a34a;font-size:18px;font-weight:800}
+#reader{width:100%;border-radius:14px;overflow:hidden}
 </style></head><body>
 
 <div id="loginPage"><div style="width:100%;max-width:340px">
@@ -58,6 +62,7 @@ nav .on{color:#16a34a;font-weight:800}
 <div id="halUtama">
 <div class="card">Untung penjualan<h1 id="untung">Rp0</h1><span id="ringkas"></span></div>
 <div class="shift" id="pilihShift"></div>
+<div style="margin:0 14px"><button class="btn" style="width:100%;padding:16px;font-size:17px" onclick="mulaiScan('jual')">📷 Scan Barang</button></div>
 <input class="cari" id="cari" placeholder="🔍 Cari barang..." oninput="render()">
 <div class="tabs" id="tabs"></div>
 <div id="list"></div>
@@ -87,12 +92,29 @@ nav .on{color:#16a34a;font-weight:800}
 </div>
 </div>
 
+<div id="barKeranjang" onclick="bukaKeranjang()"></div>
+
 <nav>
 <div id="navUtama" class="on" onclick="halaman('Utama')">🏠<br>Utama</div>
 <div id="navStok" onclick="halaman('Stok')">▦<br>Stok</div>
 <div id="navRekap" onclick="halaman('Rekap')">📒<br>Rekap</div>
 </nav>
 </div>
+
+<dialog id="dlgScan"><h3>📷 Scan Barcode</h3>
+<div id="reader"></div>
+<p id="statusScan" style="text-align:center;font-weight:700">Arahkan kamera ke barcode</p>
+<button class="btn" style="width:100%" onclick="tutupScan()">Selesai</button>
+</dialog>
+
+<dialog id="dlgKeranjang"><h3>🛒 Keranjang · <span id="judulShift"></span></h3>
+<div id="isiKeranjang"></div>
+<label>Uang bayar (boleh kosong)</label>
+<input id="uangBayar" type="number" placeholder="misal: 50000" oninput="renderKeranjang()">
+<div id="kembalian" style="font-size:18px;font-weight:800;margin:8px 0"></div>
+<button class="btn" style="width:100%" onclick="bayar()">Bayar</button>
+<button onclick="dlgKeranjang.close()" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px">Tutup, tambah barang lagi</button>
+</dialog>
 
 <dialog id="dlg"><h3>+ Tambah Barang</h3>
 <label>Kategori</label>
@@ -104,6 +126,10 @@ nav .on{color:#16a34a;font-weight:800}
 <input id="bJumlah" type="number" placeholder="Jumlah stok">
 <input id="bModal" type="number" placeholder="Harga modal">
 <input id="bJual" type="number" placeholder="Harga jual">
+<div class="row" style="margin:0 0 12px">
+<input id="bBarcode" placeholder="Barcode (boleh kosong)" style="margin:0">
+<button class="btn2" style="flex:0 0 110px" onclick="mulaiScan('baru')">📷 Scan</button>
+</div>
 <button class="btn" style="width:100%" onclick="simpanBarang()">Simpan Barang</button>
 <button onclick="dlg.close()" style="width:100%;margin-top:8px;padding:12px;border:0;border-radius:12px">Batal</button>
 </dialog>
@@ -114,7 +140,8 @@ const KAT=['Semua','Voucher','Rokok','Aksesoris','Minuman','Pakan Kucing'];
 const IKON={'Voucher':'🎟️','Rokok':'🚬','Aksesoris':'🎧','Minuman':'🥤','Pakan Kucing':'🐱'};
 let filter='Semua',filterStok='Semua',dariCloud=false,rekapText='';
 let shiftAktif=new Date().getHours()<15?1:2;
-let stok=[],jual=[];
+let stok=[],jual=[],keranjang=[];
+let scanner=null,modeScan='jual',scanUntuk=-1,terakhirScan='',waktuScan=0;
 const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
 const hariIni=()=>new Date().toISOString().slice(0,10);
 function masukPin(){
@@ -129,19 +156,25 @@ function halaman(h){
   document.getElementById('hal'+x).style.display=x==h?'block':'none';
   document.getElementById('nav'+x).className=x==h?'on':'';});
  window.scrollTo(0,0);render();}
-function kartu(x){let i=stok.indexOf(x);return `
+function diKeranjang(i){let k=keranjang.find(x=>x.i==i);return k?k.qty:0}
+function kartu(x){let i=stok.indexOf(x),q=diKeranjang(i);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
- <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
- <small>${x.kategori} · Modal ${rp(x.modal)}</small><br>
+ <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span>
+ ${q?'<span class="badge">🛒 '+q+'</span>':''}<br>
+ <small>${x.kategori} · Modal ${rp(x.modal)}${x.barcode?' · 📷':''}</small><br>
  <b style="font-size:18px">${rp(x.jual)}</b>
- <div class="row"><button class="btn" onclick="jualBarang(${i})">Jual</button></div></div>`}
+ <div class="row"><button class="btn" onclick="masukKeranjang(${i})">+ Keranjang</button></div></div>`}
 function kartuStok(x){let i=stok.indexOf(x);return `
  <div class="kecil"><b>${IKON[x.kategori]||''} ${x.nama}</b><br>
- <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
+ <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span>
+ ${x.barcode?'<span class="badge">📷</span>':''}<br>
  <small>Modal ${rp(x.modal)}</small><br><b>${rp(x.jual)}</b>
  <div class="row">
  <button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
  <button class="btn2" onclick="ubahHarga(${i})">Harga</button>
+ </div>
+ <div class="row">
+ <button class="btn2" onclick="mulaiScan('lama',${i})">📷 Barcode</button>
  <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>
  </div></div>`}
 function render(){
@@ -170,7 +203,79 @@ function render(){
  <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusJual(${i})">Hapus</button>
  </div></div>`}).join('')
  :'<div class="empty">Belum ada penjualan</div>';
- renderRekap();simpanSemua();}
+ renderBar();renderRekap();simpanSemua();}
+function totalKeranjang(){return keranjang.reduce((a,k)=>a+k.qty*stok[k.i].jual,0)}
+function renderBar(){
+ if(!keranjang.length){barKeranjang.style.display='none';return}
+ let pcs=keranjang.reduce((a,k)=>a+k.qty,0);
+ barKeranjang.style.display='flex';
+ barKeranjang.innerHTML='<span>🛒 '+pcs+' item</span><span>'+rp(totalKeranjang())+' ›</span>';}
+function masukKeranjang(i,diam){let x=stok[i];
+ if(x.jumlah<=0){if(!diam)alert('Stok habis');return false}
+ let k=keranjang.find(y=>y.i==i);
+ if(k){if(k.qty>=x.jumlah){if(!diam)alert('Stok cuma sisa '+x.jumlah);return false}k.qty++}
+ else keranjang.push({i:i,qty:1});
+ render();return true;}
+function ubahQty(n,d){let k=keranjang[n];
+ k.qty+=d;
+ if(k.qty>stok[k.i].jumlah){k.qty=stok[k.i].jumlah;alert('Stok cuma sisa '+k.qty)}
+ if(k.qty<=0)keranjang.splice(n,1);
+ render();renderKeranjang();}
+function bukaKeranjang(){uangBayar.value='';renderKeranjang();dlgKeranjang.showModal()}
+function renderKeranjang(){
+ judulShift.textContent='Shift '+shiftAktif;
+ isiKeranjang.innerHTML=keranjang.length?keranjang.map((k,n)=>{let x=stok[k.i];return `
+ <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #eee">
+ <div><b>${IKON[x.kategori]||''} ${x.nama}</b><br><small>${rp(x.jual)} / pcs</small><br><b>${rp(k.qty*x.jual)}</b></div>
+ <div style="display:flex;gap:6px;align-items:center">
+ <button class="qbtn" onclick="ubahQty(${n},-1)">−</button><b>${k.qty}</b>
+ <button class="qbtn" onclick="ubahQty(${n},1)">+</button></div></div>`}).join('')
+ +'<div style="display:flex;justify-content:space-between;font-size:20px;font-weight:800;padding:14px 0"><span>Total</span><span>'+rp(totalKeranjang())+'</span></div>'
+ :'<p>Keranjang kosong</p>';
+ let u=+uangBayar.value||0,t=totalKeranjang();
+ kembalian.textContent=u?(u>=t?'Kembalian: '+rp(u-t):'Kurang: '+rp(t-u)):'';}
+function bayar(){
+ if(!keranjang.length)return alert('Keranjang kosong');
+ let total=totalKeranjang(),u=+uangBayar.value||0;
+ let isi=keranjang.map(k=>({x:stok[k.i],qty:k.qty}));
+ isi.forEach(({x,qty})=>{x.jumlah-=qty;
+  jual.unshift({kategori:x.kategori,nama:x.nama,qty:qty,modal:x.modal,harga:x.jual,tanggal:hariIni(),shift:shiftAktif});});
+ keranjang=[];dlgKeranjang.close();render();
+ let pesan='Terjual '+rp(total)+(u&&u>=total?'\nKembalian '+rp(u-total):'')+'\n\nCetak struk?';
+ if(confirm(pesan))cetakGabungan(isi,total,u);}
+function cetakGabungan(isi,total,u){
+ let t='GOMBESS CELL\n--------------------------------\nTanggal : '+hariIni()+'\n--------------------------------\n'
+ +isi.map(({x,qty})=>x.nama+'\n'+qty+' x '+rp(x.jual)+' = '+rp(qty*x.jual)+'\n').join('')
+ +'--------------------------------\nTOTAL   : '+rp(total)+'\n'
+ +(u?'BAYAR   : '+rp(u)+'\nKEMBALI : '+rp(u-total)+'\n':'')
+ +'\nTerima kasih\n\n\n';
+ location.href='rawbt:base64,'+btoa(unescape(encodeURIComponent(t)));}
+function mulaiScan(mode,i){
+ modeScan=mode;scanUntuk=(i===undefined?-1:i);
+ statusScan.textContent='Arahkan kamera ke barcode';
+ dlgScan.showModal();
+ scanner=new Html5Qrcode('reader');
+ scanner.start({facingMode:'environment'},{fps:10,qrbox:{width:260,height:160}},
+  hasilScan,function(){})
+ .catch(function(e){statusScan.textContent='Kamera tidak bisa dibuka, izinkan kamera di Chrome ya'});}
+function hasilScan(kode){
+ let sekarang=Date.now();
+ if(kode==terakhirScan&&sekarang-waktuScan<2000)return;
+ terakhirScan=kode;waktuScan=sekarang;
+ if(navigator.vibrate)navigator.vibrate(100);
+ if(modeScan=='baru'){bBarcode.value=kode;tutupScan();return}
+ if(modeScan=='lama'){
+  stok[scanUntuk].barcode=kode;render();
+  statusScan.textContent='✅ Barcode '+stok[scanUntuk].nama+' tersimpan';
+  setTimeout(tutupScan,900);return}
+ let i=stok.findIndex(x=>x.barcode==kode);
+ if(i<0){statusScan.textContent='❌ Barcode '+kode+' belum terdaftar, daftarkan dulu di menu Stok';return}
+ if(masukKeranjang(i,true))
+  statusScan.textContent='✅ '+stok[i].nama+' masuk keranjang · Total '+rp(totalKeranjang());
+ else statusScan.textContent='❌ Stok '+stok[i].nama+' habis / tidak cukup';}
+function tutupScan(){
+ if(scanner){scanner.stop().catch(function(){});scanner=null}
+ if(dlgScan.open)dlgScan.close();}
 function hitung(a){return {qty:a.reduce((t,x)=>t+x.qty,0),
  modal:a.reduce((t,x)=>t+x.qty*(x.modal||0),0),
  omset:a.reduce((t,x)=>t+x.qty*x.harga,0),trx:a.length}}
@@ -202,21 +307,13 @@ function salinRekap(){renderRekap();navigator.clipboard.writeText(rekapText).the
 function kirimWA(){renderRekap();window.open('https://wa.me/?text='+encodeURIComponent(rekapText))}
 function simpanBarang(){
  if(!bNama.value)return alert('Isi nama barang');
- stok.unshift({kategori:bKategori.value,nama:bNama.value,jumlah:+bJumlah.value||0,modal:+bModal.value||0,jual:+bJual.value||0});
- bNama.value=bJumlah.value=bModal.value=bJual.value='';dlg.close();render();}
+ stok.unshift({kategori:bKategori.value,nama:bNama.value,jumlah:+bJumlah.value||0,modal:+bModal.value||0,jual:+bJual.value||0,barcode:bBarcode.value.trim()});
+ bNama.value=bJumlah.value=bModal.value=bJual.value=bBarcode.value='';dlg.close();render();}
 function tambahStok(i){let n=prompt('Tambah stok '+stok[i].nama+' berapa?');if(n){stok[i].jumlah+=+n;render()}}
 function ubahHarga(i){let m=prompt('Harga modal '+stok[i].nama,stok[i].modal);if(m===null)return;
  let j=prompt('Harga jual '+stok[i].nama,stok[i].jual);if(j===null)return;
  stok[i].modal=+m;stok[i].jual=+j;render();}
-function hapusBarang(i){if(confirm('Hapus barang ini?')){stok.splice(i,1);render()}}
-function jualBarang(i){let x=stok[i];
- if(x.jumlah<=0)return alert('Stok habis');
- let q=prompt('Shift '+shiftAktif+' · Jual '+x.nama+' berapa pcs? (sisa '+x.jumlah+')','1');
- if(!q)return;q=+q;if(q>x.jumlah)return alert('Stok tidak cukup');
- let h=prompt('Harga jual per pcs?',x.jual);if(h===null)return;
- x.jumlah-=q;
- jual.unshift({kategori:x.kategori,nama:x.nama,qty:q,modal:x.modal,harga:+h,tanggal:hariIni(),shift:shiftAktif});
- render();if(confirm('Terjual '+rp(q*(+h))+'. Cetak struk?'))cetak(0);}
+function hapusBarang(i){if(confirm('Hapus barang ini?')){stok.splice(i,1);keranjang=[];render()}}
 function hapusJual(i){if(confirm('Hapus penjualan ini? Stok tidak kembali otomatis.')){jual.splice(i,1);render()}}
 function cetak(i){let x=jual[i];
  let t='GOMBESS CELL\n--------------------------------\nTanggal : '+x.tanggal+'\n'+x.nama+'\n'
