@@ -38,6 +38,9 @@ td:first-child,th:first-child{text-align:left}
 nav{position:fixed;bottom:0;left:0;right:0;background:#fff;display:flex;justify-content:space-around;padding:10px 4px 16px;text-align:center;font-size:13px;border-top:1px solid #eee}
 nav div{flex:1;color:#666;cursor:pointer}
 nav .on{color:#16a34a;font-weight:800}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 14px}
+.kecil{background:#fff;border-radius:16px;padding:12px}
+.kecil .row{margin-top:8px}.kecil .row button{padding:8px 2px;font-size:12px;border-radius:10px}
 </style></head><body>
 
 <div id="loginPage"><div style="width:100%;max-width:340px">
@@ -65,7 +68,8 @@ nav .on{color:#16a34a;font-weight:800}
 <div id="halStok" style="display:none">
 <h3 class="judul">▦ Stok Barang</h3>
 <input class="cari" id="cariStok" placeholder="🔍 Cari stok..." oninput="render()">
-<div style="margin:0 14px"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
+<div class="tabs" id="tabsStok"></div>
+<div style="margin:12px 14px 0"><button class="btn" style="width:100%" onclick="dlg.showModal()">+ Tambah Barang</button></div>
 <div id="listStok"></div>
 </div>
 
@@ -108,7 +112,7 @@ nav .on{color:#16a34a;font-weight:800}
 const PIN='220683';
 const KAT=['Semua','Voucher','Rokok','Aksesoris','Minuman','Pakan Kucing'];
 const IKON={'Voucher':'🎟️','Rokok':'🚬','Aksesoris':'🎧','Minuman':'🥤','Pakan Kucing':'🐱'};
-let filter='Semua',dariCloud=false,rekapText='';
+let filter='Semua',filterStok='Semua',dariCloud=false,rekapText='';
 let shiftAktif=new Date().getHours()<15?1:2;
 let stok=[],jual=[];
 const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
@@ -125,17 +129,20 @@ function halaman(h){
   document.getElementById('hal'+x).style.display=x==h?'block':'none';
   document.getElementById('nav'+x).className=x==h?'on':'';});
  window.scrollTo(0,0);render();}
-function kartu(x,mode){let i=stok.indexOf(x);return `
+function kartu(x){let i=stok.indexOf(x);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b>
  <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
- <small>${x.kategori} · Modal ${rp(x.modal)}${mode=='stok'?' · Total modal '+rp(x.modal*x.jumlah):''}</small><br>
+ <small>${x.kategori} · Modal ${rp(x.modal)}</small><br>
  <b style="font-size:18px">${rp(x.jual)}</b>
+ <div class="row"><button class="btn" onclick="jualBarang(${i})">Jual</button></div></div>`}
+function kartuStok(x){let i=stok.indexOf(x);return `
+ <div class="kecil"><b>${IKON[x.kategori]||''} ${x.nama}</b><br>
+ <span class="badge ${x.jumlah<=0?'habis':''}">${x.jumlah<=0?'Habis':'Sisa '+x.jumlah}</span><br>
+ <small>Modal ${rp(x.modal)}</small><br><b>${rp(x.jual)}</b>
  <div class="row">
- ${mode=='utama'
-  ?`<button class="btn" onclick="jualBarang(${i})">Jual</button>`
-  :`<button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
-    <button class="btn2" onclick="ubahHarga(${i})">Ubah Harga</button>
-    <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>`}
+ <button class="btn2" onclick="tambahStok(${i})">+ Stok</button>
+ <button class="btn2" onclick="ubahHarga(${i})">Harga</button>
+ <button class="btn2" style="color:#dc2626;border-color:#dc2626" onclick="hapusBarang(${i})">Hapus</button>
  </div></div>`}
 function render(){
  let omset=jual.reduce((a,x)=>a+x.qty*x.harga,0);
@@ -144,15 +151,15 @@ function render(){
  ringkas.textContent='Omset '+rp(omset)+' · Modal '+rp(modal)+' · '+jual.length+' transaksi';
  pilihShift.innerHTML=[1,2].map(s=>`<button class="${shiftAktif==s?'on':''}" onclick="shiftAktif=${s};render()">${s==1?'🌤️':'🌙'} Shift ${s}</button>`).join('');
  tabs.innerHTML=KAT.map(k=>`<button class="${filter==k?'on':''}" onclick="filter='${k}';render()">${IKON[k]||'📦'} ${k}</button>`).join('');
+ tabsStok.innerHTML=KAT.map(k=>`<button class="${filterStok==k?'on':''}" onclick="filterStok='${k}';render()">${IKON[k]||'📦'} ${k}</button>`).join('');
  let q=(cari.value||'').toLowerCase();
  let d=stok.filter(x=>(filter=='Semua'||x.kategori==filter)&&x.nama.toLowerCase().includes(q));
- list.innerHTML=d.length?d.map(x=>kartu(x,'utama')).join('')
+ list.innerHTML=d.length?d.map(kartu).join('')
  :'<div class="empty">Belum ada barang di kategori ini, tambah di menu Stok</div>';
  let qs=(cariStok.value||'').toLowerCase();
- listStok.innerHTML=KAT.slice(1).map(k=>{
-  let a=stok.filter(x=>x.kategori==k&&x.nama.toLowerCase().includes(qs));
-  return '<h3 class="judul">'+IKON[k]+' '+k+'</h3>'
-   +(a.length?a.map(x=>kartu(x,'stok')).join(''):'<div class="empty">Kosong</div>')}).join('');
+ let ds=stok.filter(x=>(filterStok=='Semua'||x.kategori==filterStok)&&x.nama.toLowerCase().includes(qs));
+ listStok.innerHTML=ds.length?'<div class="grid">'+ds.map(kartuStok).join('')+'</div>'
+ :'<div class="empty">Kosong di kategori ini</div>';
  listJual.innerHTML=jual.length?jual.slice(0,30).map(x=>{let i=jual.indexOf(x);return `
  <div class="item"><b>${IKON[x.kategori]||''} ${x.nama}</b> x${x.qty}
  <span class="badge">Shift ${x.shift||1}</span><br>
